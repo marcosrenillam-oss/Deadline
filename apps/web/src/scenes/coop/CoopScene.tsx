@@ -15,6 +15,7 @@ import surface from '../../ui/Surface.module.css';
 import { CodeBox, PasteBox } from './CodeBox.tsx';
 import s from './coop.module.css';
 import { Ambience } from '../../ui/Ambience.tsx';
+import { RoomCatchUp } from './RoomCatchUp.tsx';
 
 type View =
   | { v: 'list' }
@@ -56,7 +57,9 @@ export function CoopScene() {
         if (x.status !== 'active') continue;
         const id = x.investigationIds.shared ?? x.investigationIds[x.myRole ?? 'A'] ?? x.investigationIds.A;
         const inv = id ? await getInvestigation(id) : undefined;
-        if (inv && inv.status === 'active' && inv.deadlineAt <= now) out.add(x.id);
+        // Con la acusación enviada y sin responder, el reloj está parado (D-085).
+        const at = x.proposal?.status === 'pending' ? x.proposal.at : now;
+        if (inv && inv.status === 'active' && inv.deadlineAt <= at) out.add(x.id);
         else if (inv && inv.status === 'expired') out.add(x.id);
       }
       setExpired(out);
@@ -184,6 +187,7 @@ export function CoopScene() {
 
           {view.v === 'list' && (
             <>
+              <RoomCatchUp sessions={sessions} onChange={reload} />
               {sessions.length === 0 && <p className={s.hand}>Todavía no has investigado en pareja. Empieza una partida o únete con el código de un compañero.</p>}
               <ul className={s.sessions}>
                 {sessions.map((x) => (

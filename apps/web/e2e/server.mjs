@@ -114,6 +114,44 @@ try {
   check(th === tg, `Al firmar, el caso se cierra a la vez en los dos con el mismo informe (${th.replace(/\s+/g, ' ')})`);
   await host.p.screenshot({ path: join(shots, 'room-closed.png') });
   check(host.errors.length === 0 && guest.errors.length === 0, `Sin errores de página${[...host.errors, ...guest.errors].join(' | ')}`);
+
+  // ═══ 3 · FIRMA CON EL OTRO IPHONE BLOQUEADO ══════════════════════════
+  // Quien propone cierra la app; el compañero firma; al volver, el expediente
+  // ya aparece cerrado en «Mis partidas» y, al entrar, solo queda el informe.
+  const h2 = await phone();
+  const g2 = await phone();
+  await h2.p.goto(`${BASE}/telefono`);
+  await h2.p.getByRole('button', { name: 'Nueva investigación' }).click();
+  await h2.p.getByRole('button', { name: /Punto de rocío/ }).first().click();
+  await h2.p.getByRole('button', { name: 'Investigar en pareja' }).click();
+  await h2.p.getByRole('button', { name: 'Seré A' }).click();
+  const room2 = (await h2.p.locator('[class*="roomCode"]').innerText()).trim();
+  await g2.p.goto(`${BASE}/telefono`);
+  await g2.p.getByRole('button', { name: 'Unirme a una sala' }).click();
+  await g2.p.getByLabel('Unirme a una sala').fill(room2);
+  await g2.p.getByRole('button', { name: 'Entrar en la sala' }).click();
+  await g2.p.getByRole('button', { name: 'Preparado' }).click({ timeout: 15000 });
+  await g2.p.waitForURL('**/pareja/**', { timeout: 15000 });
+  await h2.p.waitForURL('**/pareja/**', { timeout: 15000 });
+  const caseUrl = h2.p.url();
+  await h2.p.getByRole('button', { name: 'Acusación conjunta' }).click();
+  await h2.p.getByRole('heading', { name: 'Proponer la acusación conjunta' }).waitFor();
+  await h2.p.getByRole('button', { name: /Petros Ladas/ }).click();
+  await h2.p.getByText('Quedarse con la jefatura de la torre').click();
+  await h2.p.getByText('Saboteó la barandilla del nivel 9').click();
+  await h2.p.getByRole('radiogroup').nth(2).getByText('Parte de incidencia').click();
+  await h2.p.getByRole('button', { name: 'Firmar el acta' }).click();
+  await h2.p.getByRole('button', { name: 'Proponer al compañero' }).click();
+  await g2.p.getByRole('heading', { name: 'Tu compañero propone esta acusación' }).waitFor({ timeout: 15000 });
+  await h2.p.close(); // iPhone bloqueado / app cerrada
+  await g2.p.getByRole('button', { name: 'Firmar la acusación' }).click();
+  await g2.p.waitForURL('**/informe');
+  const h2b = await h2.ctx.newPage();
+  await h2b.goto(`${BASE}/telefono`);
+  check(await h2b.getByText(/Cerrada/).first().waitFor({ timeout: 15000 }).then(() => true, () => false), 'Al volver, la partida ya aparece cerrada en «Mis partidas» sin entrar en ella');
+  await h2b.goto(caseUrl);
+  await h2b.waitForURL('**/informe', { timeout: 15000 });
+  check(true, 'Al entrar, el expediente está cerrado: solo el informe');
 } catch (err) {
   failures++;
   console.log('✘ Error inesperado:', err.message.split('\n').slice(0, 8).join(' | '));

@@ -19,12 +19,15 @@ export function newRoomCode(): string {
 export const normalizeRoomCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 
 const cursorKey = (room: string, client: string) => `deadline:room:${room}:${client}`;
+// Lo pendiente de enviar se guarda en el dispositivo: una firma no se pierde
+// aunque la conexión estuviera caída al firmar o la pantalla se cierre.
+const outKey = (room: string, client: string) => `deadline:room-out:${room}:${client}`;
 
 export class RoomLink {
   private ws: WebSocket | null = null;
   private closed = false;
   private retry = 0;
-  private queue: string[] = [];
+  private timer: ReturnType<typeof setTimeout> | undefined;
   status: RoomStatus = 'connecting';
 
   constructor(
@@ -33,7 +36,54 @@ export class RoomLink {
     private readonly onCode: (code: string) => void,
     private readonly onStatus: (s: RoomStatus, peers?: number) => void = () => undefined,
   ) {
+    addEventListener('online', this.wake);
+    document.addEventListener('visibilitychange', this.wake);
     this.open();
+  }
+
+  private get queue(): string[] {
+    try {
+      return JSON.parse(localStorage.getItem(outKey(this.room, this.client)) ?? '[]') as string[];
+    } catch {
+      return this.memQueue;
+    }
+  }
+  private set queue(q: string[]) {
+    this.memQueue = q;
+    try {
+      if (q.length) localStorage.setItem(outKey(this.room, this.client), JSON.stringify(q));
+      else localStorage.removeItem(outKey(this.room, this.client));
+    } catch {
+      /* sin almacenamiento: queda en memoria */
+    }
+  }
+  private memQueue: string[] = [];
+
+  /** Al volver a la app (iOS corta la conexión en segundo plano) se reconecta ya, sin esperar. */
+  private hiddenAt = 0;
+  private wake = () => {
+    if (this.closed) return;
+    if (document.visibilityState === 'hidden') {
+      this.hiddenAt = Date.now();
+      return;
+    }
+    // Tras un rato en segundo plano, iOS deja conexiones que parecen abiertas pero ya no reciben: se rehace.
+    const stale = this.hiddenAt && Date.now() - this.hiddenAt > 5000;
+    this.hiddenAt = 0;
+    if (!stale && this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
+    const old = this.ws;
+    this.ws = null;
+    old?.close();
+    clearTimeout(this.timer);
+    this.retry = 0;
+    this.open();
+  };
+
+  private flush() {
+    const ws = this.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    for (const code of this.queue) ws.send(JSON.stringify({ kind: 'code', code }));
+    this.queue = [];
   }
 
   private get after(): number {
@@ -70,7 +120,7 @@ export class RoomLink {
     ws.onopen = () => {
       this.retry = 0;
       this.setStatus('online');
-      for (const code of this.queue.splice(0)) ws.send(JSON.stringify({ kind: 'code', code }));
+      this.flush();
     };
     ws.onmessage = (e) => {
       let m: { id?: number; kind?: string; code?: string; peers?: number; from?: string };
@@ -87,6 +137,7 @@ export class RoomLink {
       }
     };
     ws.onclose = () => {
+      if (this.ws !== ws) return;
       this.ws = null;
       this.later();
     };
@@ -97,17 +148,22 @@ export class RoomLink {
     if (this.closed) return;
     this.setStatus('offline');
     const wait = Math.min(15000, 1000 * 2 ** this.retry++);
-    setTimeout(() => this.open(), wait);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.open(), wait);
   }
 
   /** Envía un código al compañero; si no hay conexión, sale en cuanto vuelva. */
   send(code: string) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ kind: 'code', code }));
-    else this.queue.push(code);
+    this.queue = [...this.queue, code];
+    this.flush();
   }
 
+  /** Cierra la conexión. Lo que no se pudo enviar sigue guardado y sale con la próxima conexión a la sala. */
   close() {
     this.closed = true;
+    clearTimeout(this.timer);
+    removeEventListener('online', this.wake);
+    document.removeEventListener('visibilitychange', this.wake);
     this.ws?.close();
   }
 }

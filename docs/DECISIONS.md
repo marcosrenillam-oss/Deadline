@@ -626,3 +626,8 @@ gratuito) con Durable Objects y SQLite (`apps/server`, desplegado en
   alarga lo que duró la espera. El acta conserva lo marcado para corregirlo.
 - La estantería de carpetas (archivo y pareja) se desliza en horizontal: la
   columna de la rejilla es `minmax(0, 1fr)` para que no crezca con las carpetas.
+- Sala: lo pendiente de enviar se guarda en el dispositivo (una firma no se
+  pierde si la conexión cae al firmar); al volver a la app tras más de 5 s en
+  segundo plano se rehace la conexión al momento; y «Mis partidas» escucha las
+  salas abiertas, así que una firma recibida con el iPhone bloqueado cierra
+  el expediente aunque no se entre en él.
