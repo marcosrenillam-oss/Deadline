@@ -286,10 +286,11 @@ export async function receive(c: CaseFile, s: CoopSession, code: string): Promis
   const mine = s.proposal;
   if (!mine || mine.from !== s.myRole || !sameAccusation(mine.accusation, pk.accusation)) return { ok: false, error: 'Esa respuesta no corresponde a tu propuesta actual.' };
   if (!pk.agree) {
+    await resumeClocks(session, mine.at);
     session = { ...session, proposal: { ...mine, status: 'rejected' }, messages: [...session.messages, { from: 'partner', text: 'No estoy de acuerdo con la acusación.', at: pk.at }] };
     return { ok: true, value: { kind: 'answer', added: 0, session: await saveSession(session) } };
   }
-  await settleMine(c, session, pk.accusation, pk.result);
+  await settleMine(c, session, pk.accusation, mine.at, pk.result);
   session = { ...session, proposal: { ...mine, status: 'agreed' }, status: 'closed' };
   return { ok: true, value: { kind: 'answer', added: 0, session: await saveSession(session) } };
 }
@@ -303,10 +304,11 @@ async function record(caseId: string): Promise<CaseRecord> {
 }
 
 /** Correspondencia: cierra la investigación de este dispositivo con la acusación acordada. */
-async function settleMine(c: CaseFile, s: CoopSession, a: JointAccusation, shared?: SharedResult): Promise<SharedResult | undefined> {
+async function settleMine(c: CaseFile, s: CoopSession, a: JointAccusation, at: number, shared?: SharedResult): Promise<SharedResult | undefined> {
   const inv = await getInvestigation(s.investigationIds[s.myRole!]!);
   if (!inv || inv.status !== 'active') return undefined;
-  const out = accuse(c, inv, await record(c.id), a, Date.now());
+  // El reloj se paró al enviar la propuesta: esa es la hora de la acusación.
+  const out = accuse(c, inv, await record(c.id), a, at);
   let result = out.inv.result!;
   let points = out.result.total;
   if (shared) {
@@ -323,21 +325,35 @@ async function settleMine(c: CaseFile, s: CoopSession, a: JointAccusation, share
 type SharedResult = { score: Array<{ label: string; points: number }>; total: number; timelineAccuracy: number; falseEventsPlaced: string[] };
 
 /** Mesa compartida: se puntúa una sola vez, con lo que sabe el equipo entero. */
-async function settleTable(c: CaseFile, s: CoopSession, a: JointAccusation): Promise<void> {
+async function settleTable(c: CaseFile, s: CoopSession, a: JointAccusation, at: number): Promise<void> {
   const ids = s.investigationIds;
   if (ids.shared) {
     const inv = await getInvestigation(ids.shared);
     if (!inv || inv.status !== 'active') return;
-    const out = accuse(c, inv, await record(c.id), a, Date.now());
+    const out = accuse(c, inv, await record(c.id), a, at);
     await settleCase(c, out.inv, out.record, out.result.total);
     return;
   }
   const [ia, ib] = await Promise.all([getInvestigation(ids.A!), getInvestigation(ids.B!)]);
   if (!ia || !ib || ia.status !== 'active') return;
   const team = mergeShared(c, ia, unshared(ib, emptyShare()), Date.now(), 'B').inv;
-  const out = accuse(c, team, await record(c.id), a, Date.now());
+  const out = accuse(c, team, await record(c.id), a, at);
   await settleCase(c, out.inv, out.record, out.result.total);
   await saveInvestigation({ ...ib, status: out.inv.status, accusation: out.inv.accusation!, result: out.inv.result!, closedAt: out.inv.closedAt!, rev: ib.rev + 1, updatedAt: Date.now() });
+}
+
+/**
+ * Mientras hay una acusación enviada sin responder, el reloj está parado. Si se
+ * rechaza o se retira, la investigación sigue: el plazo se alarga lo que duró la espera.
+ */
+async function resumeClocks(s: CoopSession, pausedAt: number): Promise<void> {
+  const extra = Math.max(0, Date.now() - pausedAt);
+  if (!extra) return;
+  for (const id of new Set(Object.values(s.investigationIds))) {
+    const inv = id ? await getInvestigation(id) : undefined;
+    if (!inv || inv.status !== 'active') continue;
+    await saveInvestigation({ ...inv, deadlineAt: inv.deadlineAt + extra, rev: inv.rev + 1, updatedAt: Date.now() });
+  }
 }
 
 /** Propone la acusación. En correspondencia devuelve el código para el compañero. */
@@ -351,6 +367,7 @@ export async function propose(s: CoopSession, from: 'A' | 'B', a: JointAccusatio
 /** Retira mi propuesta pendiente (p. ej. si el código no llegó): se puede volver a proponer. */
 export async function withdraw(s: CoopSession): Promise<CoopSession> {
   if (!s.proposal || s.proposal.status !== 'pending') return s;
+  await resumeClocks(s, s.proposal.at);
   const { proposal: _p, outbox: _o, ...rest } = s;
   return saveSession(rest);
 }
@@ -360,11 +377,13 @@ export async function answer(c: CaseFile, s: CoopSession, agree: boolean): Promi
   const prop = s.proposal;
   if (!prop || prop.status !== 'pending') return { session: s };
   if (s.mode === 'same-device') {
-    if (agree) await settleTable(c, s, prop.accusation);
+    if (agree) await settleTable(c, s, prop.accusation, prop.at);
+    else await resumeClocks(s, prop.at);
     return { session: await saveSession({ ...s, proposal: { ...prop, status: agree ? 'agreed' : 'rejected' }, ...(agree ? { status: 'closed' as const } : {}) }) };
   }
   // Primero se cierra este lado: su informe viaja en el código para que el otro cierre igual.
-  const result = agree ? await settleMine(c, s, prop.accusation) : undefined;
+  const result = agree ? await settleMine(c, s, prop.accusation, prop.at) : undefined;
+  if (!agree) await resumeClocks(s, prop.at);
   const code = await encodeCode(
     answerPacket.parse({ t: 'answer', sid: s.id, seq: s.seqOut + 1, from: s.myRole, agree, accusation: prop.accusation, ...(result ? { result } : {}), at: Date.now() }),
     s.key,

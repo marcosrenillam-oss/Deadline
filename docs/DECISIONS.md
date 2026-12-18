@@ -614,3 +614,15 @@ gratuito) con Durable Objects y SQLite (`apps/server`, desplegado en
   la foto lleva el rótulo «Recreación» (en tamaños grandes) y su texto
   alternativo lo dice siempre. El bloque `historical` separa lo documentado,
   las hipótesis y lo dramatizado, y cita fuentes.
+
+## D-085 · Pareja: la acusación enviada cierra el expediente y para el reloj
+
+- Al enviar la acusación conjunta, el expediente de quien la propone (y el del
+  compañero en cuanto la recibe) queda cerrado en la pantalla de la acusación,
+  con el reloj parado en el instante del envío. No se puede volver al corcho.
+- Si el compañero firma, se cierra con el informe; la hora de la acusación es
+  la del envío, no la de la firma.
+- Si la rechaza o se retira la propuesta, el caso se reabre y el plazo se
+  alarga lo que duró la espera. El acta conserva lo marcado para corregirlo.
+- La estantería de carpetas (archivo y pareja) se desliza en horizontal: la
+  columna de la rejilla es `minmax(0, 1fr)` para que no crezca con las carpetas.

@@ -17,7 +17,8 @@ export function tensionOf(remainingMs: number, closed: boolean): Tension {
  * fases (10 min, 5 min, último minuto). Solo dibuja: el cálculo del tiempo
  * sigue siendo el de las marcas de tiempo reales (nunca lo altera).
  */
-export function PocketWatch({ remainingMs, totalMs, closed, onClick }: { remainingMs: number; totalMs: number; closed: boolean; onClick: () => void }) {
+/** `stopped`: reloj parado con el tiempo que quedaba (pareja, acusación enviada). */
+export function PocketWatch({ remainingMs, totalMs, closed, stopped = false, onClick }: { remainingMs: number; totalMs: number; closed: boolean; stopped?: boolean; onClick: () => void }) {
   const t = tensionOf(remainingMs, closed);
   const frac = closed ? 0 : Math.max(0, Math.min(1, remainingMs / totalMs));
   const R = 20;
@@ -30,8 +31,8 @@ export function PocketWatch({ remainingMs, totalMs, closed, onClick }: { remaini
       className={s.watch}
       data-tension={t}
       role="timer"
-      aria-label={closed ? 'Expediente cerrado' : `Tiempo restante ${formatRemaining(remainingMs)}. Tocar para tapar el expediente`}
-      disabled={closed}
+      aria-label={closed ? 'Expediente cerrado' : stopped ? `Reloj parado: quedaban ${formatRemaining(remainingMs)}` : `Tiempo restante ${formatRemaining(remainingMs)}. Tocar para tapar el expediente`}
+      disabled={closed || stopped}
       onClick={onClick}
     >
       <svg viewBox="0 0 56 56" className={s.dial} aria-hidden="true">

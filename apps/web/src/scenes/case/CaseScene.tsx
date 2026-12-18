@@ -122,7 +122,11 @@ export function Workspace() {
   const atCork = location.pathname.replace(/\/$/, '') === base;
   // Cerrado es cerrado: solo queda el informe final (y reabrir, si se puede).
   if (closed && !location.pathname.endsWith('/informe')) return <Navigate to={`${base}/informe`} replace />;
-  if (closed) {
+  // Pareja: enviada la acusación conjunta, el expediente queda cerrado y el reloj
+  // parado hasta que el compañero firme (o la rechace y se reabra).
+  const waiting = !closed && coop?.session.proposal?.status === 'pending';
+  if (waiting && !location.pathname.endsWith('/acusacion')) return <Navigate to={`${base}/acusacion`} replace />;
+  if (closed || waiting) {
     return (
       <main className={`m-room ${sh.room}`} data-tension="closed">
         <header className={sh.bar}>
@@ -130,9 +134,9 @@ export function Workspace() {
             ←
           </Link>
           <nav className={sh.tabs} aria-label="Expediente">
-            <span className={`${sh.tab} active`}>Informe final</span>
+            <span className={`${sh.tab} active`}>{waiting ? 'Acusación enviada · reloj parado' : 'Informe final'}</span>
           </nav>
-          <PocketWatch remainingMs={0} totalMs={1} closed onClick={() => undefined} />
+          <PocketWatch remainingMs={waiting ? remainingMs : 0} totalMs={waiting ? totalMs : 1} closed={!waiting} stopped={waiting} onClick={() => undefined} />
         </header>
         <section className={`m-manila ${sh.folder}`}>
           <div className={sh.stage}>

@@ -300,7 +300,12 @@ export function CaseProvider({
     };
   }, []);
 
-  const timer = inv ? readTimer({ startedAt: inv.startedAt, deadlineAt: inv.deadlineAt, lastObservedAt: inv.lastObservedAt, localNow: now }) : null;
+  // En pareja, con la acusación enviada y sin responder, el reloj se para en el instante del envío.
+  const prop = coop?.session.proposal;
+  const pausedAt = inv && inv.status === 'active' && prop?.status === 'pending' ? Math.max(prop.at, inv.startedAt) : undefined;
+  const timer = inv
+    ? readTimer({ startedAt: inv.startedAt, deadlineAt: inv.deadlineAt, lastObservedAt: pausedAt ?? inv.lastObservedAt, localNow: pausedAt ?? now })
+    : null;
 
   // Tiempo agotado: el expediente se cierra (los descubrimientos se cobran).
   useEffect(() => {

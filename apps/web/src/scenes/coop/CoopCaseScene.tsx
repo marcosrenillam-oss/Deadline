@@ -65,6 +65,7 @@ export function CoopCaseScene() {
       withdraw: async () => {
         setSession(await withdrawProposal(session));
         setLastCode(null);
+        setGeneration((g) => g + 1); // el plazo se alargó lo que duró la espera
       },
     };
   }, [session, role, reloadProfile]);

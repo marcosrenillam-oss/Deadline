@@ -94,7 +94,11 @@ function phone(p) {
     },
     async panel() {
       // Si el panel ya está abierto (se abre solo al proponer), no se vuelve a tocar el teléfono.
-      if (!(await p.getByRole('dialog').count())) await p.getByRole('button', { name: /Papel [AB]/ }).click();
+      if (!(await p.getByRole('dialog').count())) {
+        // Con la acusación enviada el expediente está cerrado: el panel se abre desde la propia acusación.
+        const phoneTool = p.getByRole('button', { name: /Papel [AB]/ });
+        await ((await phoneTool.count()) ? phoneTool : p.getByRole('button', { name: 'Abrir el panel de pareja' })).click();
+      }
       await p.getByRole('dialog').waitFor();
     },
     async closePanel() {
@@ -191,14 +195,21 @@ try {
   await p.getByRole('button', { name: 'Proponer al compañero' }).click();
   await p.getByRole('heading', { name: 'Esperando a tu compañero' }).waitFor();
   check(true, 'B propone la acusación: falta la firma de A');
+  // Enviada la acusación, el expediente se cierra y el reloj se para.
+  const stopped = p.getByText('Acusación enviada · reloj parado');
+  check(await stopped.isVisible(), 'Con la acusación enviada el expediente queda cerrado');
+  const watch = () => p.getByRole('timer').getAttribute('aria-label');
+  const before = await watch();
+  await p.waitForTimeout(2200);
+  check(!!before?.startsWith('Reloj parado') && before === (await watch()), `El reloj está parado mientras el compañero responde (${before})`);
+  await p.goto(p.url().replace(/\/acusacion$/, ''));
+  await p.getByRole('heading', { name: 'Esperando a tu compañero' }).waitFor();
+  check(true, 'Sin acceso al corcho mientras se espera la firma');
 
   // Pase a A, que firma
   await t.panel();
   await p.getByRole('button', { name: 'Pasar el turno a A' }).click();
   await p.getByRole('button', { name: 'Soy A: continuar' }).click();
-  await p.getByRole('heading', { name: /Tu papel · A/ }).waitFor();
-  await p.getByRole('button', { name: 'Acusación conjunta' }).click();
-    await p.getByRole('heading', { name: /Proponer la acusación conjunta|Tu compañero propone|Esperando a tu compañero/ }).waitFor();
   await p.getByRole('heading', { name: 'Tu compañero propone esta acusación' }).waitFor();
   await p.screenshot({ path: join(shots, 'coop-proposal.png') });
   await p.getByRole('button', { name: 'Firmar la acusación' }).click();

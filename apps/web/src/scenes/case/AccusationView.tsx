@@ -19,10 +19,12 @@ const pending = (n: number, one: string, many: string) => (n === 1 ? `Queda 1 ${
 export function AccusationView() {
   const { c, k, closed, accuse, base, coop } = useCase();
   const navigate = useNavigate();
-  const [culprits, setCulprits] = useState<string[]>([]);
-  const [motive, setMotive] = useState<string>('');
-  const [method, setMethod] = useState<string>('');
-  const [proof, setProof] = useState<string>('');
+  // Tras un rechazo o al retirarla, el acta vuelve con la última propuesta para corregirla.
+  const last = coop?.session.proposal?.accusation;
+  const [culprits, setCulprits] = useState<string[]>(() => last?.culprits ?? []);
+  const [motive, setMotive] = useState<string>(() => last?.motive ?? '');
+  const [method, setMethod] = useState<string>(() => last?.method ?? '');
+  const [proof, setProof] = useState<string>(() => last?.proof ?? '');
   const [confirm, setConfirm] = useState(false);
   const [sealing, setSealing] = useState(false);
   const [handedOver, setHandedOver] = useState(false);
