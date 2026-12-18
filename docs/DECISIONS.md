@@ -631,3 +631,6 @@ gratuito) con Durable Objects y SQLite (`apps/server`, desplegado en
   segundo plano se rehace la conexión al momento; y «Mis partidas» escucha las
   salas abiertas, así que una firma recibida con el iPhone bloqueado cierra
   el expediente aunque no se entre en él.
+- Un vigía montado en toda la app (salvo dentro de la propia partida) escucha
+  las salas abiertas: si el compañero firma, el expediente se cierra y se abre
+  el informe final en cualquier pantalla; si propone, se abre la acusación.

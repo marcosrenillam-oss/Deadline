@@ -15,7 +15,6 @@ import surface from '../../ui/Surface.module.css';
 import { CodeBox, PasteBox } from './CodeBox.tsx';
 import s from './coop.module.css';
 import { Ambience } from '../../ui/Ambience.tsx';
-import { RoomCatchUp } from './RoomCatchUp.tsx';
 
 type View =
   | { v: 'list' }
@@ -187,7 +186,6 @@ export function CoopScene() {
 
           {view.v === 'list' && (
             <>
-              <RoomCatchUp sessions={sessions} onChange={reload} />
               {sessions.length === 0 && <p className={s.hand}>Todavía no has investigado en pareja. Empieza una partida o únete con el código de un compañero.</p>}
               <ul className={s.sessions}>
                 {sessions.map((x) => (

@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
-import { createBrowserRouter, isRouteErrorResponse, useRouteError } from 'react-router';
+import { createBrowserRouter, isRouteErrorResponse, Outlet, useRouteError } from 'react-router';
 import { DeskScene } from '../scenes/desk/DeskRoot.tsx';
 import { BackToDesk } from '../ui/BackToDesk.tsx';
 import surface from '../ui/Surface.module.css';
@@ -56,12 +56,26 @@ const caseChildren = () => [
   { path: 'informe', element: page(caseScreens, 'ReportView', true) },
 ];
 
+// Partidas en pareja con sala: la firma o la propuesta del compañero llegan en cualquier pantalla (D-085).
+const CoopWatcher = lazy(async () => ({ default: (await import('../scenes/coop/CoopWatcher.tsx')).CoopWatcher }));
+function Root() {
+  return (
+    <>
+      <Outlet />
+      <Suspense fallback={null}>
+        <CoopWatcher />
+      </Suspense>
+    </>
+  );
+}
+
 /** Sin barra final: '/' → '', '/Deadline/' → '/Deadline'. */
 export const BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 export const router = createBrowserRouter([
   {
     path: '/',
+    element: <Root />,
     errorElement: <MissingFile />,
     children: [
       { index: true, element: <DeskScene /> },

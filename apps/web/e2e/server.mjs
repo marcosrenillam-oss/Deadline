@@ -147,11 +147,47 @@ try {
   await g2.p.getByRole('button', { name: 'Firmar la acusación' }).click();
   await g2.p.waitForURL('**/informe');
   const h2b = await h2.ctx.newPage();
+  await h2b.goto(`${BASE}/`); // vuelve a la app por el escritorio, no por la partida
+  check(await h2b.waitForURL('**/informe', { timeout: 15000 }).then(() => true, () => false), 'Al volver a la app, se abre solo el informe final también a quien propuso');
+  const [t1, t2] = [await h2b.locator('tr', { hasText: 'Total' }).last().innerText(), await g2.p.locator('tr', { hasText: 'Total' }).last().innerText()];
+  check(t1 === t2, `Mismo informe en los dos iPhone (${t1.replace(/\s+/g, ' ')})`);
   await h2b.goto(`${BASE}/telefono`);
-  check(await h2b.getByText(/Cerrada/).first().waitFor({ timeout: 15000 }).then(() => true, () => false), 'Al volver, la partida ya aparece cerrada en «Mis partidas» sin entrar en ella');
+  check(await visible(h2b.getByText(/Cerrada/)), 'En «Mis partidas» aparece cerrada');
   await h2b.goto(caseUrl);
   await h2b.waitForURL('**/informe', { timeout: 15000 });
   check(true, 'Al entrar, el expediente está cerrado: solo el informe');
+
+  // ═══ 4 · FIRMA CON QUIEN PROPUSO EN OTRA PANTALLA ════════════════════
+  const h3 = await phone();
+  const g3 = await phone();
+  await h3.p.goto(`${BASE}/telefono`);
+  await h3.p.getByRole('button', { name: 'Nueva investigación' }).click();
+  await h3.p.getByRole('button', { name: /Punto de rocío/ }).first().click();
+  await h3.p.getByRole('button', { name: 'Investigar en pareja' }).click();
+  await h3.p.getByRole('button', { name: 'Seré A' }).click();
+  const room3 = (await h3.p.locator('[class*="roomCode"]').innerText()).trim();
+  await g3.p.goto(`${BASE}/telefono`);
+  await g3.p.getByRole('button', { name: 'Unirme a una sala' }).click();
+  await g3.p.getByLabel('Unirme a una sala').fill(room3);
+  await g3.p.getByRole('button', { name: 'Entrar en la sala' }).click();
+  await g3.p.getByRole('button', { name: 'Preparado' }).click({ timeout: 15000 });
+  await g3.p.waitForURL('**/pareja/**', { timeout: 15000 });
+  await h3.p.waitForURL('**/pareja/**', { timeout: 15000 });
+  await h3.p.getByRole('button', { name: 'Acusación conjunta' }).click();
+  await h3.p.getByRole('heading', { name: 'Proponer la acusación conjunta' }).waitFor();
+  await h3.p.getByRole('button', { name: /Petros Ladas/ }).click();
+  await h3.p.getByText('Quedarse con la jefatura de la torre').click();
+  await h3.p.getByText('Saboteó la barandilla del nivel 9').click();
+  await h3.p.getByRole('radiogroup').nth(2).getByText('Parte de incidencia').click();
+  await h3.p.getByRole('button', { name: 'Firmar el acta' }).click();
+  await h3.p.getByRole('button', { name: 'Proponer al compañero' }).click();
+  await g3.p.getByRole('heading', { name: 'Tu compañero propone esta acusación' }).waitFor({ timeout: 15000 });
+  await h3.p.getByRole('link', { name: 'Volver al escritorio' }).click();
+  await h3.p.waitForURL((u) => !u.pathname.includes('/pareja/'));
+  await h3.p.waitForTimeout(1500);
+  await g3.p.getByRole('button', { name: 'Firmar la acusación' }).click();
+  await g3.p.waitForURL('**/informe');
+  check(await h3.p.waitForURL('**/informe', { timeout: 15000 }).then(() => true, () => false), 'Desde el escritorio, al firmar el compañero se abre solo el informe final');
 } catch (err) {
   failures++;
   console.log('✘ Error inesperado:', err.message.split('\n').slice(0, 8).join(' | '));
